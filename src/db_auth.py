@@ -732,7 +732,7 @@ class DBAuth:
         # create session for ConfigDB
         with self.db_session() as db_session:
             # find user by ID
-            user = self.find_user(db_session, id=id)
+            user = self.find_user(db_session, id=int(id))
 
         return user
 
