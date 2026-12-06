@@ -28,7 +28,6 @@ from qwc_services_core.auth import get_username
 from qwc_services_core.cache import ExpiringDict
 from qwc_services_core.config_models import ConfigModels
 from qwc_services_core.database import DatabaseEngine
-from qwc_services_core.runtime_config import RuntimeConfig
 from werkzeug.security import check_password_hash
 
 from forms import EditPasswordForm, LoginForm, NewPasswordForm, VerifyForm
@@ -52,7 +51,7 @@ class DBAuth:
     PASSWORD_CHANGE_REASON_REQUESTED = 'requested'
     PASSWORD_CHANGE_REASON_EXPIRED = 'expired'
 
-    def __init__(self, tenant, mail, app):
+    def __init__(self, config, tenant, mail, app):
         """Constructor
 
         :param str tenant: Tenant ID
@@ -64,9 +63,7 @@ class DBAuth:
         self.app = app
         self.logger = app.logger
 
-        config_handler = RuntimeConfig("dbAuth", self.logger)
-        config = config_handler.tenant_config(tenant)
-        self.qwc_config_schema = config.get('qwc_config_schema', 'qwc_config')
+        self.qwc_config_schema = config.get('qwc_config_schema')
 
         self.login_logo = config.get('logo_image_url')
         self.login_background = config.get('background_image_url')
@@ -85,30 +82,27 @@ class DBAuth:
 
         # get password constraints from config
         self.password_constraints = {
-            'min_length': config.get('password_min_length', 8),
-            'max_length': config.get('password_max_length', -1),
-            'constraints': config.get('password_constraints', []),
-            'min_constraints': config.get('password_min_constraints', 0),
-            'constraints_message': config.get(
-                'password_constraints_message',
-                "Password does not match constraints"
-            ),
-            'expiry': config.get('password_expiry', -1),
-            'expiry_notice': config.get('password_expiry_notice', -1),
-            'update_interval': config.get('password_update_interval', -1),
-            'allow_reuse': config.get('password_allow_reuse', True)
+            'min_length': config.get('password_min_length'),
+            'max_length': config.get('password_max_length'),
+            'constraints': config.get('password_constraints'),
+            'min_constraints': config.get('password_min_constraints'),
+            'constraints_message': config.get('password_constraints_message'),
+            'expiry': config.get('password_expiry'),
+            'expiry_notice': config.get('password_expiry_notice'),
+            'update_interval': config.get('password_update_interval'),
+            'allow_reuse': config.get('password_allow_reuse')
         }
 
-        self.post_param_login = config.get('post_param_login', False)
-        self.max_login_attempts = config.get('max_login_attempts', 20)
-        self.totp_enabled = config.get('totp_enabled', False)
-        self.totp_enabled_for_admin = config.get('totp_enabled_for_admin', False)
-        self.totp_issuer_name = config.get('totp_issuer_name', 'QWC Services')
-        self.ip_blacklist_duration = config.get('ip_blacklist_duration', 300)
-        self.ip_blacklist_max_attempt_count = config.get('ip_blacklist_max_attempt_count', 10)
-        self.force_password_change_first_login = config.get('force_password_change_first_login', False)
-        self.required_restore_input = config.get('required_restore_input', ['username', 'email'])
-        self.extra_login_fragment = config.get('extra_login_fragment', "")
+        self.post_param_login = config.get('post_param_login')
+        self.max_login_attempts = config.get('max_login_attempts')
+        self.totp_enabled = config.get('totp_enabled')
+        self.totp_enabled_for_admin = config.get('totp_enabled_for_admin')
+        self.totp_issuer_name = config.get('totp_issuer_name')
+        self.ip_blacklist_duration = config.get('ip_blacklist_duration')
+        self.ip_blacklist_max_attempt_count = config.get('ip_blacklist_max_attempt_count')
+        self.force_password_change_first_login = config.get('force_password_change_first_login')
+        self.required_restore_input = config.get('required_restore_input')
+        self.extra_login_fragment = config.get('extra_login_fragment')
 
         db_engine = DatabaseEngine()
         self.config_models = ConfigModels(
@@ -132,10 +126,10 @@ class DBAuth:
             self.password_history_active = False
 
         # get user info fields from config
-        self.user_info_fields = config.get('user_info_fields', [])
+        self.user_info_fields = config.get('user_info_fields')
 
     def tenant_base(self):
-        """base path for tentant"""
+        """Base path for tentant"""
         # Updates config['JWT_ACCESS_COOKIE_PATH'] as side effect
         prefix = self.app.session_interface.get_cookie_path(self.app)
         return prefix.rstrip('/') + '/'

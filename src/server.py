@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 
@@ -8,18 +9,16 @@ from flask_login import LoginManager
 from flask_mail import Mail
 from flask_wtf.csrf import CSRFError
 from qwc_services_core.auth import auth_manager, get_identity, optional_auth
+from qwc_services_core.runtime_config import RuntimeConfig
 from qwc_services_core.tenant_handler import TenantHandler, TenantPrefixMiddleware, TenantSessionInterface
 
 from db_auth import DBAuth
 
 app = Flask(__name__)
 
-app.config['JWT_COOKIE_SECURE'] = os.environ.get(
-    'JWT_COOKIE_SECURE', 'False') == 'True'
-app.config['JWT_COOKIE_SAMESITE'] = os.environ.get(
-    'JWT_COOKIE_SAMESITE', 'Lax')
-app.config['JWT_ACCESS_TOKEN_EXPIRES'] = int(os.environ.get(
-    'JWT_ACCESS_TOKEN_EXPIRES', 12*3600))
+app.config['JWT_COOKIE_SECURE'] = os.environ.get('JWT_COOKIE_SECURE', 'False') == 'True'
+app.config['JWT_COOKIE_SAMESITE'] = os.environ.get('JWT_COOKIE_SAMESITE', 'Lax')
+app.config['JWT_ACCESS_TOKEN_EXPIRES'] = int(os.environ.get('JWT_ACCESS_TOKEN_EXPIRES', 12*3600))
 app.config['SESSION_COOKIE_SECURE'] = app.config['JWT_COOKIE_SECURE']
 app.config['SESSION_COOKIE_SAMESITE'] = app.config['JWT_COOKIE_SAMESITE']
 app.config['WTF_CSRF_ENABLED'] = True
@@ -47,18 +46,13 @@ def mail_config_from_env(app):
     app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
     app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD')
     app.config['MAIL_PORT'] = int(os.environ.get('MAIL_PORT', 25))
-    app.config['MAIL_USE_TLS'] = os.environ.get(
-        'MAIL_USE_TLS', 'False') == 'True'
-    app.config['MAIL_USE_SSL'] = os.environ.get(
-        'MAIL_USE_SSL', 'False') == 'True'
-    app.config['MAIL_DEFAULT_SENDER'] = os.environ.get(
-        'MAIL_DEFAULT_SENDER', 'root')
+    app.config['MAIL_USE_TLS'] = str(os.environ.get('MAIL_USE_TLS', 'False')).lower() in ["1", "true"]
+    app.config['MAIL_USE_SSL'] = str(os.environ.get('MAIL_USE_SSL', 'False')).lower() in ["1", "true"]
+    app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_DEFAULT_SENDER', 'root')
     app.config['MAIL_DEBUG'] = int(os.environ.get('MAIL_DEBUG', app.debug))
     app.config['MAIL_MAX_EMAILS'] = os.environ.get('MAIL_MAX_EMAILS')
-    app.config['MAIL_SUPPRESS_SEND'] = os.environ.get(
-        'MAIL_SUPPRESS_SEND', str(app.testing)) == 'True'
-    app.config['MAIL_ASCII_ATTACHMENTS'] = os.environ.get(
-        'MAIL_ASCII_ATTACHMENTS', False)
+    app.config['MAIL_SUPPRESS_SEND'] = str(os.environ.get('MAIL_SUPPRESS_SEND', str(app.testing))) in ["1", "true"]
+    app.config['MAIL_ASCII_ATTACHMENTS'] = os.environ.get('MAIL_ASCII_ATTACHMENTS', False)
 
 
 mail_config_from_env(app)
@@ -68,14 +62,15 @@ tenant_handler = TenantHandler(app.logger)
 app.wsgi_app = TenantPrefixMiddleware(app.wsgi_app)
 app.session_interface = TenantSessionInterface()
 
-
 def db_auth_handler():
     """Get or create a DBAuth instance for a tenant."""
     tenant = tenant_handler.tenant()
     handler = tenant_handler.handler('dbAuth', 'handler', tenant)
     if handler is None:
+        config_handler = RuntimeConfig("dbAuth", app.logger, 'qwc-db-auth.json')
+        config = config_handler.tenant_config(tenant)
         handler = tenant_handler.register_handler(
-            'handler', tenant, DBAuth(tenant, mail, app))
+            'handler', tenant, DBAuth(config, tenant, mail, app))
     return handler
 
 
@@ -154,6 +149,29 @@ def handle_csrf_error(e):
 @optional_auth
 def index():
     return jsonify(get_identity())
+
+""" service info endpoint """
+@app.route("/service_info")
+def service_info():
+    return jsonify({
+        "name": "dbAuth"
+    })
+
+""" schema endpoint """
+@app.route("/schema.json")
+def config_schema():
+    with open(RuntimeConfig.schema_path('qwc-db-auth.json')) as fh:
+        return jsonify(json.load(fh))
+
+""" config validation endpoint """
+@app.route("/validate_config", methods=['POST'])
+def validate_config():
+    handler = RuntimeConfig("dbAuth", app.logger, 'qwc-db-auth.json')
+    config = request.get_json()
+    if config is None:
+        return jsonify({"errors": "Invalid or missing JSON payload"}), 400
+
+    return jsonify(handler.validate(config))
 
 """ readyness probe endpoint """
 @app.route("/ready", methods=['GET'])
