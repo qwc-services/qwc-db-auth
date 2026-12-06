@@ -1,29 +1,37 @@
 import base64
 import datetime
-from io import BytesIO
 import os
-from urllib.parse import urlencode, urlparse, parse_qsl, urlunparse, unquote
+from io import BytesIO
+from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
-from flask import abort, flash, make_response, redirect, render_template, \
-    request, Response, session, url_for, get_flashed_messages, jsonify
-from flask_login import current_user, login_user, logout_user
-from flask_jwt_extended import create_access_token, create_refresh_token, \
-    set_access_cookies, unset_jwt_cookies, get_jwt
+import i18n
+import pyotp
+import qrcode
+from flask import (
+    Response,
+    abort,
+    flash,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from flask_jwt_extended import create_access_token, set_access_cookies, unset_jwt_cookies
+from flask_login import login_user, logout_user
 from flask_mail import Message
 from flask_wtf import FlaskForm
 from jinja2 import Environment
-import pyotp
-import qrcode
-import i18n
-from werkzeug.security import check_password_hash
-
 from qwc_services_core.auth import get_username
 from qwc_services_core.cache import ExpiringDict
-from qwc_services_core.database import DatabaseEngine
 from qwc_services_core.config_models import ConfigModels
+from qwc_services_core.database import DatabaseEngine
 from qwc_services_core.runtime_config import RuntimeConfig
+from werkzeug.security import check_password_hash
 
-from forms import LoginForm, NewPasswordForm, EditPasswordForm, VerifyForm
+from forms import EditPasswordForm, LoginForm, NewPasswordForm, VerifyForm
 
 ip_blacklist = ExpiringDict()
 
@@ -136,15 +144,15 @@ class DBAuth:
         """Authorize user and sign in."""
         target_url = url_path(request.args.get('url') or self.tenant_base())
         retry_target_url = url_path(request.args.get('url') or None)
-        self.logger.debug("Login with target_url `%s`" % target_url)
+        self.logger.debug(f"Login with target_url `{target_url}`")
 
         if self.post_param_login:
             # Pass additional parameter specified
             req = request.form
-            queryvals = {}
-            for key, val in req.items():
-                if key not in (self.USERNAME, self.PASSWORD):
-                    queryvals[key] = val
+            queryvals = {
+                key: val for key, val in req.items()
+                if key not in (self.USERNAME, self.PASSWORD)
+            }
             parts = urlparse(target_url)
             target_query = dict(parse_qsl(parts.query))
             target_query.update(queryvals)
@@ -160,14 +168,14 @@ class DBAuth:
                 username = req.get(self.USERNAME)
                 password = req.get(self.PASSWORD)
                 if username:
-                    self.logger.debug("Attempting to login via POST params as %s" % username)
+                    self.logger.debug(f"Attempting to login via POST params as {username}")
                     user = self.find_user(db_session, name=username)
                     login_success, login_fail_reason = self.__user_is_authorized(user, password)
                     if login_success:
                         return self.__login_response(user, target_url)
                     else:
                         self.logger.info(
-                            "POST_PARAM_LOGIN: %s" % login_fail_reason)
+                            f"POST_PARAM_LOGIN: {login_fail_reason}")
                         return redirect(url_for('login', url=retry_target_url))
 
             form = LoginForm(meta=wft_locales())
@@ -177,7 +185,7 @@ class DBAuth:
             form.terms_url = self.terms_url
             form.favicon = self.favicon
             if form.validate_on_submit():
-                self.logger.debug("Attempting to login via form as %s" % form.username.data)
+                self.logger.debug(f"Attempting to login via form as {form.username.data}")
                 user = self.find_user(db_session, name=form.username.data)
 
                 # NOTE: user.last_sign_in_at will be set after successful auth
@@ -254,7 +262,6 @@ class DBAuth:
     def ensureauth(self, identity):
         """Sign out."""
         target_url = request.args.get('url', 'about:blank')
-        resp = make_response(redirect(target_url))
         if identity:
             return make_response(redirect(target_url))
         else:
@@ -273,7 +280,7 @@ class DBAuth:
                     # access_token = create_access_token(identity=username)
                     return jsonify({"identity": username})
                 else:
-                    self.logger.info("verify_login: %s" % login_fail_reason)
+                    self.logger.info(f"verify_login: {login_fail_reason}")
                     abort(401)
         abort(401)
 
@@ -516,8 +523,7 @@ class DBAuth:
                         self.send_reset_passwort_instructions(user)
                     except Exception as e:
                         self.logger.error(
-                            "Could not send reset password instructions to "
-                            "user '%s':\n%s" % (user.email, e)
+                            f"Could not send reset password instructions to user '{user.email}':\n{e}"
                         )
                         flash(i18n.t("auth.reset_mail_failed"))
                         return render_template(
@@ -750,13 +756,13 @@ class DBAuth:
         :param str password: Password
         """
         remote_addr = request.headers.get("X-Forwarded-For", request.remote_addr).split(",")[0].strip()
-        self.logger.info("Remote IP is %s" % remote_addr)
+        self.logger.info(f"Remote IP is {remote_addr}")
         # Check if IP blacklisted
         if self.ip_blacklist_duration > 0:
             entry = ip_blacklist.lookup(remote_addr)
             count = entry['value'] if entry else 0
             if count >= self.ip_blacklist_max_attempt_count:
-                self.logger.info("IP %s is blacklisted with %s attempts" % (remote_addr, count))
+                self.logger.info(f"IP {remote_addr} is blacklisted with {count} attempts")
                 return False, i18n.t('auth.ip_blacklisted')
 
         if user is None or user.password_hash is None:
@@ -786,7 +792,7 @@ class DBAuth:
                 entry = ip_blacklist.lookup(remote_addr)
                 count = entry['value'] if entry else 0
                 ip_blacklist.set(remote_addr, count + 1, self.ip_blacklist_duration)
-                self.logger.info("Attempt count for IP %s: %s" % (remote_addr, count + 1))
+                self.logger.info(f"Attempt count for IP {remote_addr}: {count + 1}")
 
             # increase failed login attempts counter
             user.failed_sign_in_count += 1
@@ -831,7 +837,7 @@ class DBAuth:
         session.pop('show_qrcode', None)
 
     def __login_response(self, user, target_url):
-        self.logger.info("Logging in as user '%s'" % user.name)
+        self.logger.info(f"Logging in as user '{user.name}'")
         # flask_login stores user in session
         login_user(user)
 
@@ -846,9 +852,7 @@ class DBAuth:
             if hasattr(user_info, field):
                 identity[field] = getattr(user_info, field)
             else:
-                self.logger.warning(
-                    "User info field '%s' does not exist" % field
-                )
+                self.logger.warning(f"User info field '{field}' does not exist")
 
         access_token = create_access_token(identity=identity)
         # refresh_token = create_refresh_token(identity=identity)
@@ -916,11 +920,11 @@ class DBAuth:
         # set message body from template
         try:
             msg.body = render_template(
-                'reset_password_instructions.%s.txt' % i18n.get('locale'),
+                f"reset_password_instructions.{i18n.get('locale')}.txt",
                 user=user, reset_url=reset_url,
                 unlock_url=unlock_url
             )
-        except:
+        except Exception:
             msg.body = render_template(
                 'reset_password_instructions.en.txt',
                 user=user, reset_url=reset_url

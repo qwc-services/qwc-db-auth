@@ -1,8 +1,7 @@
 import re
 
 from flask_wtf import FlaskForm
-from wtforms import BooleanField, HiddenField, PasswordField, PasswordField, \
-    StringField, SubmitField, ValidationError
+from wtforms import HiddenField, PasswordField, StringField, SubmitField, ValidationError
 from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional
 
 
@@ -60,7 +59,7 @@ class EditPasswordForm(FlaskForm):
         self.min_constraints = min_constraints
         self.constraints_message = constraints_message
 
-        super(EditPasswordForm, self).__init__(**kwargs)
+        super().__init__(**kwargs)
 
     def validate_password(self, field):
         """Validate password constraints.

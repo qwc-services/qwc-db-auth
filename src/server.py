@@ -1,18 +1,16 @@
 import logging
 import os
-import re
 
-from flask import Flask, request, jsonify, make_response, redirect as flask_redirect
-from flask_login import LoginManager
-from flask_wtf.csrf import CSRFError
-from flask_mail import Mail
 import i18n
+from flask import Flask, jsonify, make_response, request
+from flask import redirect as flask_redirect
+from flask_login import LoginManager
+from flask_mail import Mail
+from flask_wtf.csrf import CSRFError
+from qwc_services_core.auth import auth_manager, get_identity, optional_auth
+from qwc_services_core.tenant_handler import TenantHandler, TenantPrefixMiddleware, TenantSessionInterface
 
-from qwc_services_core.auth import auth_manager, optional_auth, get_identity
-from qwc_services_core.tenant_handler import (
-    TenantHandler, TenantPrefixMiddleware, TenantSessionInterface)
 from db_auth import DBAuth
-
 
 app = Flask(__name__)
 
