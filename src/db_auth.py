@@ -263,6 +263,9 @@ class DBAuth:
 
     def verify_login(self):
         """Verify user login (e.g. from basic auth header)."""
+        if not self.post_param_login:
+            self.logger.info("Returning 401 from verify_login since post_param_login=False")
+            abort(401)
         req = request.form
         username = req.get(self.USERNAME)
         password = req.get(self.PASSWORD)
