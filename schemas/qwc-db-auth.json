@@ -134,7 +134,7 @@
           "type": "integer"
         },
         "post_param_login": {
-          "description": "Whether 'username' and 'password', and possibly additional parameters, are passed as POST parameters. Additional parameters are appended to the target url query.",
+          "description": "Whether read credentials from plain-text `username` and `password` POST parameters. Note that this is insecure, and also bypasses any TOTP 2FA. Any Additional POST parameters except for `username` and `password` are appended to the target url query.",
           "default": false,
           "type": "boolean"
         },
