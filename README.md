@@ -100,6 +100,8 @@ activated by setting `post_param_login` to `true`. User and password are passed 
 
 Usage example: `curl -d 'username=demo&password=demo' http://localhost:5000/login`.
 
+Note that TOTP two-factor authentication is bypassed with a plaintext POST login.
+
 ### JWT user info fields
 
 Additional user info fields from the `qwc_config.user_infos` table from the QWC Config DB may be included in the issued JWT identity by setting `user_info_fields`:
